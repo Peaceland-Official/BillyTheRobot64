@@ -129,9 +129,10 @@ for part,(specs,joined_before,joined_after) in skin_specs.items():
 tube('head',[(-13,21,26),(3,25,34),(16,30,37)],True,True)
 # Match Billy's reference art: three red buttons in a vertical column.
 # The buttons and their low-profile bezels stay attached to the breathing torso.
-for height in (51,25,-1):
-    sphere('torso',(height,41,0),(12,3,12),(36,38,43),3,8)
-    sphere('torso',(height,44,0),(11,3,11),(245,20,8),3,8)
+# Centers span the full shell: upper and middle on the torso, low on its base.
+for part,height in (('torso',54),('torso',1),('hip',10)):
+    sphere(part,(height,41,0),(12,3,12),(36,38,43),3,8)
+    sphere(part,(height,44,0),(11,3,11),(245,20,8),3,8)
 
 # All original cap/yaw, hand selection, held-object nodes, and animation joints stay intact.
 geo_path = root/'actors/mario/geo.inc.c'
