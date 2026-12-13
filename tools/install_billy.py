@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate original Billy meshes and attach them to the stock SM64 player skeleton."""
-import math, re, sys
+import math, re, subprocess, sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -81,9 +81,6 @@ for z in [-20,20]:
 stroke('head',72,[(36-18*math.cos(i*math.pi/8),32*math.sin((i-4)*math.pi/8)) for i in range(9)],5.5)
 box('hip',(5,0,0),(65,99,112),17,shell)
 box('torso',(35,0,0),(100,113,124),20,silver)
-box('torso',(33,56,0),(56,9,71),4,shell)
-for z in [-17,0,17]:
-    box('torso',(31,62,z),(13,5,6),1.5,joint)
 parts=[
     ('upper_arm',(29,0,0),(82,39,42),11,silver),
     ('forearm',(29,0,0),(75,37,41),10,shell),
@@ -95,10 +92,6 @@ parts=[
 ]
 for name,center,size,r,color in parts:
     box(name,center,size,r,color)
-    if name in ('forearm','shin'):
-        box(name,(4,0,0),(21,size[1]+3,size[2]+3),7,joint)
-    if name=='foot':
-        box(name,(22,-19,0),(133,15,70),6,joint)
 # All original cap/yaw, hand selection, held-object nodes, and animation joints stay intact.
 geo_path = root/'actors/mario/geo.inc.c'
 geo=geo_path.read_text()
@@ -127,7 +120,7 @@ def replacement(line):
     elif '_leg' in name: part='shin'
     elif '_foot' in name: part='foot'
     else: raise ValueError(name)
-    metal='metal' in body_variant
+    metal=False
     transparent='LAYER_TRANSPARENT' in line
     variant=f'billy_{part}'+('_metal' if metal else '')+('_fade' if transparent else '')
     needed.add((part,variant,metal,transparent))
@@ -208,4 +201,22 @@ Gfx *geo_billy_breath(s32 callContext, struct GraphNode *node, UNUSED Mat4 *c) {
 '''
 assert mark in f.read_text()
 f.write_text(f.read_text().replace(mark,impl+mark))
+# The original 4 MB layout has a small menu/level memory pool. Retain only
+# the vanilla lists still used by wings or other stock actors.
+p=root/'actors/mario/model.inc.c'
+stock=p.read_text()
+rx=re.compile(r'^(?:(?:ALIGNED8|static|const) )*(?:Lights1|Vtx|u8|Gfx)\s+(\w+)\s*(?:\[\])?\s*=.*?\n(?:\};|\);)\n',re.M|re.S)
+entries={m[1]:m[0] for m in rx.finditer(stock)}
+if len(entries) < 300: raise SystemExit('Unsupported Mario model source.')
+roots=set(re.findall(r'\bmario_[a-zA-Z0-9_]+\b',(root/'actors/mario/geo.inc.c').read_text()))
+others=subprocess.check_output(['git','-C',str(root),'grep','-h','-I','-E','mario_','--','src','actors',':!actors/mario',':!actors/group0.h'],text=True)
+roots.update(re.findall(r'\bmario_[a-zA-Z0-9_]+\b',others))
+keep=roots & entries.keys()
+while True:
+    more=set(re.findall(r'\bmario_[a-zA-Z0-9_]+\b','\n'.join(entries[k] for k in keep))) & entries.keys()
+    if more <= keep:break
+    keep |= more
+
+p.write_text(rx.sub(lambda m:m[0] if m[1] in keep else '',stock))
+
 print(f'Generated {len(needed)} model display lists and inserted {count} breathing nodes.')
