@@ -117,8 +117,8 @@ skin_specs={
     'forearm':([(13,14,14),(29,14,14),(44,12,12),(50,11,11)],True,True),
     'hand':([(6,11,11),(16,14,14),(29,14,14),(38,10,10),(42,4,5)],True,False),
     'hand_open':([(6,11,11),(17,12,15),(30,10,17),(41,6,12),(45,4,8)],True,False),
-    'thigh':([(-23,13,14),(-7,19,19),(22,20,20),(52,19,19),(72,17,17)],False,True),
-    'shin':([(14,17,17),(30,17,17),(45,15,15),(55,14,14)],True,True),
+    'thigh':([(-23,13,14),(-7,19,19),(20,20,20),(47,19,19),(65,17,17)],False,True),
+    'shin':([(14,17,17),(27,17,17),(42,15,15),(51,14,14)],True,True),
     'foot':([(5,14,14),(18,19,18,6),(34,25,23,9),(48,24,24,11),(61,18,21,10),(66,9,16,10)],True,False),
 }
 skin={}
@@ -127,6 +127,12 @@ for part,(specs,joined_before,joined_after) in skin_specs.items():
     skin[part]=(start if joined_before else None,end if joined_after else None)
 # The rounded head still has Billy’s recognizable silhouette and face.
 tube('head',[(-13,21,26),(3,25,34),(16,30,37)],True,True)
+# Match Billy's reference art: three red buttons in a vertical column.
+# The buttons and their low-profile bezels stay attached to the breathing torso.
+for height in (47,24,1):
+    sphere('torso',(height,41,0),(9,3,9),(36,38,43),3,8)
+    sphere('torso',(height,43,0),(7,3,7),(245,20,8),3,8)
+
 # All original cap/yaw, hand selection, held-object nodes, and animation joints stay intact.
 geo_path = root/'actors/mario/geo.inc.c'
 geo=geo_path.read_text()
@@ -165,6 +171,18 @@ new=''.join(map(replacement,geo.splitlines(keepends=True)))
 new, shoulders = re.subn(r'(GEO_ANIMATED_PART\(LAYER_\w+, (?:67|68), -10, -?)79(, NULL\))',r'\g<1>54\2',new)
 new, hips = re.subn(r'(GEO_ANIMATED_PART\(LAYER_\w+, 13, -8, -?)42(, NULL\))',r'\g<1>26\2',new)
 assert shoulders==24 and hips==24, (shoulders,hips)
+new, knees = re.subn(r'(GEO_ANIMATED_PART\(LAYER_\w+, )89(, 0, 0, billy_shin)',r'\g<1>82\2',new)
+new, feet = re.subn(r'(GEO_ANIMATED_PART\(LAYER_\w+, )67(, 0, 0, (?:billy_foot\w*|NULL)\))',r'\g<1>63\2',new)
+assert knees==24 and feet==24,(knees,feet)
+# Lower only the draw origin, keeping the shorter legs close to the original
+# ground line without changing Mario's collision, jump heights, or camera.
+anchor='        GEO_SCALE(0x00, 16384),\n        GEO_OPEN_NODE(),\n'
+assert new.count(anchor)==1
+new=new.replace(anchor,anchor+'            GEO_TRANSLATE_NODE(0x00, 0, -8, 0),\n            GEO_OPEN_NODE(),\n')
+tail='            GEO_ASM(1, geo_mirror_mario_backface_culling),\n'
+assert new.count(tail)==1
+new=new.replace(tail,tail+'            GEO_CLOSE_NODE(),\n')
+
 torso_rot=r'(GEO_ASM\(0, geo_mario_tilt_torso\),\n\s*GEO_ROTATION_NODE\(0x00, 0, 0, 0\),\n\s*GEO_OPEN_NODE\(\),\n)'
 pattern=torso_rot + r'(\s*GEO_ANIMATED_PART\(LAYER_\w+, 68, 0, 0, billy_torso\w*\),.*?)(\n            GEO_CLOSE_NODE\(\),)'
 def breathing(m):
