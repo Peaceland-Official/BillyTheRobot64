@@ -26,7 +26,7 @@ def surface(part, pts, ts, direction, base):
         if dot(face,direction)<0: q=(q[0],q[2],q[1])
         out.append(tuple((tuple(round(x) for x in pts[i][0]),rgb(base,pts[i][1])) for i in q))
     mesh[part].extend(t for t in out if len(set(v[0] for v in t))==3)
-silver=(152,157,164); joint=(74,81,94); shell=(125,131,140); tip=(247,30,36); black=(13,14,17)
+silver=(173,180,190); joint=(47,53,63); shell=(114,126,144); tip=(247,30,36); black=(13,14,17)
 def box(part, center, sizes, r, base):
     half=[s/2 for s in sizes]
     limit=[h-r for h in half]
@@ -78,20 +78,25 @@ box('head',(136,-2,0),(48,34,37),6,shell)
 sphere('head',(163,-2,0),(22,28,30),tip)
 for z in [-20,20]:
     stroke('head',72,[(63,z),(87,z)],6)
-stroke('head',72,[(36-18*math.cos(i*math.pi/8),32*math.sin((i-4)*math.pi/8)) for i in range(9)],5.5)
-box('hip',(5,0,0),(65,99,112),17,shell)
-box('torso',(35,0,0),(100,113,124),20,silver)
+stroke('head',72,[(42-13*math.cos((i-4)*math.pi/8),32*math.sin((i-4)*math.pi/8)) for i in range(9)],5.5)
+# Floating armor panels over dark pivot bearings. Each bearing is centered on
+# its animation joint, so it stays seated while adjacent shells swing.
+box('hip',(2,0,0),(51,85,91),13,shell)
+box('torso',(32,0,0),(72,103,111),16,silver)
+sphere('torso',(-9,0,0),(19,27,30),joint,3,6)
+sphere('head',(-1,0,0),(14,21,23),joint,3,6)
 parts=[
-    ('upper_arm',(29,0,0),(82,39,42),11,silver),
-    ('forearm',(29,0,0),(75,37,41),10,shell),
-    ('hand',(21,0,0),(56,45,48),12,silver),
-    ('hand_open',(24,0,0),(63,31,51),9,silver),
-    ('thigh',(38,0,0),(106,51,51),13,shell),
-    ('shin',(28,0,0),(79,50,51),11,silver),
-    ('foot',(22,12,0),(138,72,74),14,shell),
+    ('upper_arm',(30,0,0),(48,37,40),8,silver,(15,17,17)),
+    ('forearm',(29,0,0),(42,39,42),8,shell,(15,16,17)),
+    ('hand',(23,0,0),(42,41,44),10,silver,(13,13,14)),
+    ('hand_open',(25,0,0),(46,30,49),8,silver,(13,13,14)),
+    ('thigh',(43,0,0),(68,48,49),11,shell,(19,19,19)),
+    ('shin',(33,0,0),(51,48,48),10,silver,(17,18,18)),
+    ('foot',(29,11,0),(117,57,66),12,shell,(16,18,18)),
 ]
-for name,center,size,r,color in parts:
+for name,center,size,r,color,pivot in parts:
     box(name,center,size,r,color)
+    sphere(name,(0,0,0),pivot,joint,3,6)
 # All original cap/yaw, hand selection, held-object nodes, and animation joints stay intact.
 geo_path = root/'actors/mario/geo.inc.c'
 geo=geo_path.read_text()
@@ -193,7 +198,7 @@ Gfx *geo_billy_breath(s32 callContext, struct GraphNode *node, UNUSED Mat4 *c) {
                 weight--;
             }
         }
-        scaleNode->scale = 1.0f + (1.0f - coss((s16)(frame << 9))) * (0.0225f / 12) * weight;
+        scaleNode->scale = 1.0f + (1.0f - coss((s16)(frame << 9))) * (0.0275f / 12) * weight;
     }
     return NULL;
 }
