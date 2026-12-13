@@ -26,7 +26,7 @@ def surface(part, pts, ts, direction, base):
         if dot(face,direction)<0: q=(q[0],q[2],q[1])
         out.append(tuple((tuple(round(x) for x in pts[i][0]),rgb(base,pts[i][1])) for i in q))
     mesh[part].extend(t for t in out if len(set(v[0] for v in t))==3)
-silver=(173,180,190); joint=(47,53,63); shell=(114,126,144); tip=(247,30,36); black=(13,14,17)
+silver=(165,172,183); shell=silver; tip=(247,30,36); black=(13,14,17)
 def box(part, center, sizes, r, base):
     half=[s/2 for s in sizes]
     limit=[h-r for h in half]
@@ -79,24 +79,46 @@ sphere('head',(163,-2,0),(22,28,30),tip)
 for z in [-20,20]:
     stroke('head',72,[(63,z),(87,z)],6)
 stroke('head',72,[(42-13*math.cos((i-4)*math.pi/8),32*math.sin((i-4)*math.pi/8)) for i in range(9)],5.5)
-# Floating armor panels over dark pivot bearings. Each bearing is centered on
-# its animation joint, so it stays seated while adjacent shells swing.
-box('hip',(2,0,0),(51,85,91),13,shell)
-box('torso',(32,0,0),(72,103,111),16,silver)
-sphere('torso',(-9,0,0),(19,27,30),joint,3,6)
-sphere('head',(-1,0,0),(14,21,23),joint,3,6)
-parts=[
-    ('upper_arm',(30,0,0),(48,37,40),8,silver,(15,17,17)),
-    ('forearm',(29,0,0),(42,39,42),8,shell,(15,16,17)),
-    ('hand',(23,0,0),(42,41,44),10,silver,(13,13,14)),
-    ('hand_open',(25,0,0),(46,30,49),8,silver,(13,13,14)),
-    ('thigh',(43,0,0),(68,48,49),11,shell,(19,19,19)),
-    ('shin',(33,0,0),(51,48,48),10,silver,(17,18,18)),
-    ('foot',(29,11,0),(117,57,66),12,shell,(16,18,18)),
-]
-for name,center,size,r,color,pivot in parts:
-    box(name,center,size,r,color)
-    sphere(name,(0,0,0),pivot,joint,3,6)
+# Eight-vertex rings make a continuous surface across the stock joints.
+# Each parent leaves its end ring in slots 0–7; the child loads the next
+# ring in slots 8–15 under its own transform, then joins the two rings.
+def ring(x, ry, rz, y=0, z=0):
+    verts=[]
+    for i in range(8):
+        c=math.cos(math.tau*i/8)
+        d=math.sin(math.tau*i/8)
+        verts.append(((x,round(y+ry*c),round(z+rz*d)),rgb(silver,unit((0,c,d)))))
+    return verts
+
+def tube(part, specs, cap_start, cap_end):
+    rings=[ring(*r) for r in specs]
+    for left,right in zip(rings,rings[1:]):
+        for i in range(8):
+            j=(i+1)%8
+            mesh[part]+=[(left[i],left[j],right[i]),(left[j],right[j],right[i])]
+    for rr,closed,flip in [(rings[0],cap_start,True),(rings[-1],cap_end,False)]:
+        if closed:
+            for i in range(1,7):
+                mesh[part].append((rr[0],rr[i+1],rr[i]) if flip else (rr[0],rr[i],rr[i+1]))
+    return rings[0],rings[-1]
+
+skin_specs={
+    'hip':([(-28,17,26),(-13,38,49),(11,48,55),(33,43,51),(43,39,47)],False,True),
+    'torso':([(-13,39,47),(5,48,55),(35,53,65),(61,46,72),(78,32,57),(95,25,34)],True,False),
+    'upper_arm':([(-29,10,11),(-11,19,20),(14,23,23),(36,21,21),(50,18,19)],False,True),
+    'forearm':([(13,18,19),(28,19,20),(43,15,16),(50,13,14)],True,True),
+    'hand':([(6,13,14),(16,18,19),(31,18,19),(43,12,13),(48,5,7)],True,False),
+    'hand_open':([(6,13,14),(17,15,20),(34,12,22),(47,7,16),(51,4,10)],True,False),
+    'thigh':([(-27,15,17),(-8,25,26),(22,28,27),(53,24,25),(72,22,23)],False,True),
+    'shin':([(14,22,23),(29,23,23),(45,19,19),(55,17,17)],True,True),
+    'foot':([(5,17,17),(18,23,25,7),(34,30,34,12),(48,29,35,14),(61,21,28,13),(66,11,20,11)],True,False),
+}
+skin={}
+for part,(specs,joined_before,joined_after) in skin_specs.items():
+    start,end=tube(part,specs,not joined_before,not joined_after)
+    skin[part]=(start if joined_before else None,end if joined_after else None)
+# The rounded head still has Billy’s recognizable silhouette and face.
+tube('head',[(-13,21,26),(3,25,34),(16,30,37)],True,True)
 # All original cap/yaw, hand selection, held-object nodes, and animation joints stay intact.
 geo_path = root/'actors/mario/geo.inc.c'
 geo=geo_path.read_text()
@@ -163,14 +185,28 @@ def emit(part,metal):
                 c=(max(0,y-13),y,min(255,y+16))
             lines.append('    {{{%d, %d, %d}, 0, {0, 0}, {%d, %d, %d, 255}}},'%(*xyz,*c))
         lines.append('};')
+    start,end=skin.get(part,(None,None))
+    for suffix,verts in [('start',start),('end',end)]:
+        if verts is not None:
+            lines.append(f'static const Vtx {prefix}_{suffix}[] = {{')
+            for xyz,c in verts:
+                lines.append('    {{{%d, %d, %d}, 0, {0, 0}, {%d, %d, %d, 255}}},'%(*xyz,*c))
+            lines.append('};')
     for part2,variant,m,t in sorted(needed):
         if (part2,m)!=(part,metal):continue
         lines += [f'const Gfx {variant}[] = {{','    gsDPPipeSync(),','    gsSPTexture(0, 0, 0, G_TX_RENDERTILE, G_OFF),','    gsSPClearGeometryMode(G_LIGHTING | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR),',f"    gsDPSetCombineMode(G_CC_{'SHADEFADEA' if t else 'SHADE'}, G_CC_{'SHADEFADEA' if t else 'SHADE'}),"]
+        if start is not None:
+            lines.append(f'    gsSPVertex({prefix}_start, 8, 8),')
+            for i in range(8):
+                j=(i+1)%8
+                lines.append(f'    gsSP2Triangles({i}, {j}, {i+8}, 0, {j}, {j+8}, {i+8}, 0),')
         for i,(vs,ix) in enumerate(packs):
             lines.append(f'    gsSPVertex({prefix}_v{i}, {len(vs)}, 0),')
             for j in range(0,len(ix)-1,2):
                 lines.append('    gsSP2Triangles(%d, %d, %d, 0, %d, %d, %d, 0),'%(*ix[j],*ix[j+1]))
             if len(ix)%2: lines.append('    gsSP1Triangle(%d, %d, %d, 0),'%tuple(ix[-1]))
+        if end is not None:
+            lines.append(f'    gsSPVertex({prefix}_end, 8, 0),')
         lines += ['    gsSPSetGeometryMode(G_LIGHTING),','    gsSPEndDisplayList(),','};']
 for part,metal in sorted(set((p,m) for p,_,m,_ in needed)):
     emit(part,metal)
