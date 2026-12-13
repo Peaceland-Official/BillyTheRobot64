@@ -82,16 +82,24 @@ stroke('head',72,[(42-13*math.cos((i-4)*math.pi/8),32*math.sin((i-4)*math.pi/8))
 # Eight-vertex rings make a continuous surface across the stock joints.
 # Each parent leaves its end ring in slots 0–7; the child loads the next
 # ring in slots 8–15 under its own transform, then joins the two rings.
-def ring(x, ry, rz, y=0, z=0):
+def ring(x, ry, rz, y=0, z=0, squared=False):
     verts=[]
+    corners=((1,-.82),(1,.82),(.82,1),(-.82,1),(-1,.82),(-1,-.82),(-.82,-1),(.82,-1))
     for i in range(8):
-        c=math.cos(math.tau*i/8)
-        d=math.sin(math.tau*i/8)
-        verts.append(((x,round(y+ry*c),round(z+rz*d)),rgb(silver,unit((0,c,d)))))
+        if squared:
+            c,d=corners[i]
+            # Broad planes read as one manufactured case, bevels catch the light.
+            tone=(.98,.98,.82,.82,.68,.68,.87,.87)[i]
+            color=tuple(round(v*tone) for v in silver)
+        else:
+            c=math.cos(math.tau*i/8)
+            d=math.sin(math.tau*i/8)
+            color=rgb(silver,unit((0,c,d)))
+        verts.append(((x,round(y+ry*c),round(z+rz*d)),color))
     return verts
 
 def tube(part, specs, cap_start, cap_end):
-    rings=[ring(*r) for r in specs]
+    rings=[ring(*r,squared=part in ('hip','torso')) for r in specs]
     for left,right in zip(rings,rings[1:]):
         for i in range(8):
             j=(i+1)%8
@@ -103,15 +111,15 @@ def tube(part, specs, cap_start, cap_end):
     return rings[0],rings[-1]
 
 skin_specs={
-    'hip':([(-28,17,26),(-13,38,49),(11,48,55),(33,43,51),(43,39,47)],False,True),
-    'torso':([(-13,39,47),(5,48,55),(35,53,65),(61,46,72),(78,32,57),(95,25,34)],True,False),
-    'upper_arm':([(-29,10,11),(-11,19,20),(14,23,23),(36,21,21),(50,18,19)],False,True),
-    'forearm':([(13,18,19),(28,19,20),(43,15,16),(50,13,14)],True,True),
-    'hand':([(6,13,14),(16,18,19),(31,18,19),(43,12,13),(48,5,7)],True,False),
-    'hand_open':([(6,13,14),(17,15,20),(34,12,22),(47,7,16),(51,4,10)],True,False),
-    'thigh':([(-27,15,17),(-8,25,26),(22,28,27),(53,24,25),(72,22,23)],False,True),
-    'shin':([(14,22,23),(29,23,23),(45,19,19),(55,17,17)],True,True),
-    'foot':([(5,17,17),(18,23,25,7),(34,30,34,12),(48,29,35,14),(61,21,28,13),(66,11,20,11)],True,False),
+    'hip':([(-15,36,45),(-9,41,50),(38,41,50),(49,41,50)],False,True),
+    'torso':([(-11,41,50),(57,41,50),(67,41,50),(74,36,45)],True,False),
+    'upper_arm':([(-20,9,10),(-8,14,14),(14,16,16),(36,15,15),(50,14,14)],False,True),
+    'forearm':([(13,14,14),(29,14,14),(44,12,12),(50,11,11)],True,True),
+    'hand':([(6,11,11),(16,14,14),(29,14,14),(38,10,10),(42,4,5)],True,False),
+    'hand_open':([(6,11,11),(17,12,15),(30,10,17),(41,6,12),(45,4,8)],True,False),
+    'thigh':([(-23,13,14),(-7,19,19),(22,20,20),(52,19,19),(72,17,17)],False,True),
+    'shin':([(14,17,17),(30,17,17),(45,15,15),(55,14,14)],True,True),
+    'foot':([(5,14,14),(18,19,18,6),(34,25,23,9),(48,24,24,11),(61,18,21,10),(66,9,16,10)],True,False),
 }
 skin={}
 for part,(specs,joined_before,joined_after) in skin_specs.items():
@@ -153,6 +161,10 @@ def replacement(line):
     needed.add((part,variant,metal,transparent))
     return line.replace(name,variant,1)
 new=''.join(map(replacement,geo.splitlines(keepends=True)))
+# Move only the visual attachment points. Stock collision and timings are kept.
+new, shoulders = re.subn(r'(GEO_ANIMATED_PART\(LAYER_\w+, (?:67|68), -10, -?)79(, NULL\))',r'\g<1>54\2',new)
+new, hips = re.subn(r'(GEO_ANIMATED_PART\(LAYER_\w+, 13, -8, -?)42(, NULL\))',r'\g<1>26\2',new)
+assert shoulders==24 and hips==24, (shoulders,hips)
 torso_rot=r'(GEO_ASM\(0, geo_mario_tilt_torso\),\n\s*GEO_ROTATION_NODE\(0x00, 0, 0, 0\),\n\s*GEO_OPEN_NODE\(\),\n)'
 pattern=torso_rot + r'(\s*GEO_ANIMATED_PART\(LAYER_\w+, 68, 0, 0, billy_torso\w*\),.*?)(\n            GEO_CLOSE_NODE\(\),)'
 def breathing(m):
